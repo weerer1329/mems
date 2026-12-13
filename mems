@@ -8,7 +8,7 @@ from telegram.ext import Application, CommandHandler, ContextTypes, InlineQueryH
 
 TOKEN = os.environ["TELEGRAM_TOKEN"]
 GOOGLE_API_KEY = os.environ["GOOGLE_API_KEY"]
-FOLDER_ID = os.environ.get("FOLDER_ID", "1W959SrJ9iSqzv_KLdYw-L_bJaeiR91bA")
+FOLDER_ID = os.environ.get("FOLDER_ID", "1UYyR-jn8RVRLjdm5DtLl1IP1VVLfSbIY")
 WEBHOOK_URL = os.environ["WEBHOOK_URL"].rstrip("/")
 PORT = int(os.environ.get("PORT", "10000"))
 URL_PATH = "telegram-webhook"
