@@ -1,5 +1,6 @@
 import os
 import random
+from collections import defaultdict
 from html import escape
 import aiohttp
 from telegram import InlineQueryResultArticle, InputTextMessageContent, Update
@@ -17,6 +18,9 @@ WELCOME_TEXT = (
     "Привет! Напиши @memdnasbot в любой чат и получишь своё мемное "
     "предсказание на весь день!"
 )
+
+# Хранилище уже показанных мемов: {user_id: set(url1, url2, ...)}
+seen_memes_by_user: dict[int, set[str]] = defaultdict(set)
 
 
 async def get_memes_from_drive() -> list[str]:
@@ -44,11 +48,29 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def inline_meme(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.inline_query or not update.inline_query.from_user:
+        return
+
+    user_id = update.inline_query.from_user.id
     meme_urls = await get_memes_from_drive()
     if not meme_urls:
         return
 
-    chosen_url = random.choice(meme_urls)
+    # На случай если в папке удалили старые картинки — чистим их из истории пользователя
+    active_urls_set = set(meme_urls)
+    seen_memes_by_user[user_id] &= active_urls_set
+
+    # Выбираем только те мемы, которые этот пользователь ещё не видел
+    unseen_memes = [url for url in meme_urls if url not in seen_memes_by_user[user_id]]
+
+    # Если пользователь уже посмотрел все мемы из папки — начинаем круг заново
+    if not unseen_memes:
+        seen_memes_by_user[user_id].clear()
+        unseen_memes = meme_urls
+
+    chosen_url = random.choice(unseen_memes)
+    seen_memes_by_user[user_id].add(chosen_url)
+
     safe_url = escape(chosen_url, quote=True)
     message_html = f'<a href="{safe_url}">Твой мем дня</a>'
 
@@ -56,7 +78,7 @@ async def inline_meme(update: Update, context: ContextTypes.DEFAULT_TYPE):
         InlineQueryResultArticle(
             id=f"meme_{random.randint(10000, 999999)}",
             title="Мем дня",
-            description="Нажми, чтобы отправить случайный мем в чат",
+            description="Новый мем для тебя (повторы не выпадают)",
             input_message_content=InputTextMessageContent(
                 message_text=message_html,
                 parse_mode=ParseMode.HTML,
