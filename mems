@@ -1,0 +1,85 @@
+\import os
+import random
+from html import escape
+import aiohttp
+from telegram import InlineQueryResultArticle, InputTextMessageContent, Update
+from telegram.constants import ParseMode
+from telegram.ext import Application, CommandHandler, ContextTypes, InlineQueryHandler
+
+TOKEN = os.environ["TELEGRAM_TOKEN"]
+GOOGLE_API_KEY = os.environ["GOOGLE_API_KEY"]
+FOLDER_ID = os.environ.get("FOLDER_ID", "1W959SrJ9iSqzv_KLdYw-L_bJaeiR91bA")
+WEBHOOK_URL = os.environ["WEBHOOK_URL"].rstrip("/")
+PORT = int(os.environ.get("PORT", "10000"))
+URL_PATH = "telegram-webhook"
+
+WELCOME_TEXT = (
+    "Привет! Напиши @memdnasbot в любой чат и получишь своё мемное "
+    "предсказание на весь день!"
+)
+
+
+async def get_memes_from_drive() -> list[str]:
+    url = "https://www.googleapis.com/drive/v3/files"
+    params = {
+        "q": f"'{FOLDER_ID}' in parents and mimeType contains 'image/' and trashed = false",
+        "key": GOOGLE_API_KEY,
+        "fields": "files(id)",
+        "pageSize": 200,
+    }
+
+    async with aiohttp.ClientSession() as session:
+        async with session.get(url, params=params) as resp:
+            if resp.status != 200:
+                print(f"Ошибка Google Drive API: {resp.status}")
+                return []
+            data = await resp.json()
+            files = data.get("files", [])
+            return [f"https://drive.google.com/uc?export=view&id={f['id']}" for f in files]
+
+
+async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.message:
+        await update.message.reply_text(WELCOME_TEXT)
+
+
+async def inline_meme(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    meme_urls = await get_memes_from_drive()
+    if not meme_urls:
+        return
+
+    chosen_url = random.choice(meme_urls)
+    safe_url = escape(chosen_url, quote=True)
+    message_html = f'<a href="{safe_url}">Твой мем дня</a>'
+
+    results = [
+        InlineQueryResultArticle(
+            id=f"meme_{random.randint(10000, 999999)}",
+            title="Мем дня",
+            description="Нажми, чтобы отправить случайный мем в чат",
+            input_message_content=InputTextMessageContent(
+                message_text=message_html,
+                parse_mode=ParseMode.HTML,
+                disable_web_page_preview=False,
+            ),
+        )
+    ]
+
+    await update.inline_query.answer(results, cache_time=0, is_personal=True)
+
+
+def main():
+    app = Application.builder().token(TOKEN).build()
+    app.add_handler(CommandHandler("start", start_command))
+    app.add_handler(InlineQueryHandler(inline_meme))
+
+    app.run_webhook(
+        listen="0.0.0.0",
+        port=PORT,
+        url_path=URL_PATH,
+        webhook_url=f"{WEBHOOK_URL}/{URL_PATH}",
+    )
+
+
+if __name__ == "__main__":
+    main()
