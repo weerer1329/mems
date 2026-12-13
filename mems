@@ -78,7 +78,7 @@ async def inline_meme(update: Update, context: ContextTypes.DEFAULT_TYPE):
         InlineQueryResultArticle(
             id=f"meme_{random.randint(10000, 999999)}",
             title="Мем дня",
-            description="Новый мем для тебя (повторы не выпадают)",
+            description="Нажми, чтобы увидеть свой мем дня",
             input_message_content=InputTextMessageContent(
                 message_text=message_html,
                 parse_mode=ParseMode.HTML,
